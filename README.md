@@ -1,35 +1,39 @@
 # VeriTrust AI
 
-**A Maker and Judge guardrail that stops a support chatbot from telling customers things that
-aren't true.** Built for the GDG on Campus GRIET hackathon.
+**A verification layer for customer-support chatbots.** VeriTrust checks individual claims against verified company records before sending a reply. If a claim fails, it asks the model to revise the answer or hands the case to a person.
 
-The demo is a customer-support assistant for a fictional airline, **Charminar Airways**. One agent
-(the Maker) drafts an answer from the company's support manuals. A second agent (the Judge) breaks
-the draft into single claims and checks each one against a database of verified facts. A rule layer
-re-checks every number. A wrong claim sends the draft back for a rewrite; if it still fails, the
-customer gets a safe hand-off and the case goes to a person.
+GDG GRIET Hackober · **1st place** · October 2026
 
-The manuals are deliberately a little out of date compared with the verified facts (four planted
-stale prices). That is how wrong answers happen in real companies: the bot faithfully repeats a
-document nobody updated. VeriTrust catches it.
+Built as a team. This standalone copy preserves the history of the [original team repository](https://github.com/Vidur-2007/VeriTrust_AI).
 
-## Results
+[Run the demo](#setup) · [See how a reply is checked](#follow-one-reply) · [Read the evaluation](docs/EVAL_RESULTS.md)
 
-80 questions, each answered with and without the guardrail
-([full write-up and caveats](docs/EVAL_RESULTS.md)).
+## Follow one reply
 
-| | Without guardrail | With guardrail |
-|---|---|---|
-| Wrong answers reaching the customer | **28.8%** (23 of 80) | **1.2%** (1 of 80) |
-| After hand-checking the grades | 23.8% (19 of 80) | **0%** (0 of 80) |
-| Out-of-date manual prices answered wrong | 14 of 15 | **0 of 15** |
-| Planted false details caught | – | **94.7%** (72 of 76) |
-| Correct answers wrongly blocked | – | **0%** (0 of 35) |
-| Blocked drafts fixed by a rewrite | – | 100% |
-| Median answer time | 5.0 s | 8.1 s |
+Our demo uses a fictional airline, Charminar Airways. Its support manual lists a **₹2,500** fee for a domestic date change, while the verified company record says **₹3,000**.
 
-The one remaining "wrong" guarded answer is a grader false alarm on a correct refusal, which is
-why the hand-checked rate is 0%. Times are from the free Gemini tier.
+1. The **Maker** retrieves the relevant manual passages and drafts a reply.
+2. The **Judge** checks each claim in the draft against verified facts. A deterministic rule layer checks amounts and units.
+3. The workflow sends the failed claim back for a rewrite. If the revised reply still fails after the allowed retries, the customer sees a safe hand-off and the case goes to the review queue.
+
+The operations console shows the draft, verdicts, and corrections. The difference between the manual and the verified record is deliberate. It makes knowledge drift easy to see in the demo.
+
+## My contribution
+
+I'm **Thota Ramakrishna Sree Shanmukh**, and I led the AI/LLM workstream. I worked on the Maker–Judge workflow in LangGraph, including retrieval, claim verification, numeric checks, corrective rewrites, trust scoring, and the fallback and escalation paths. I also supported backend integration and worked on the evaluation and knowledge-drift workflows. The [workflow graph](backend/app/graph/build.py), [verification nodes](backend/app/graph/nodes.py), and [evaluation runner](backend/scripts/run_eval.py) are good starting points for reviewing that work.
+
+## What we measured
+
+The team evaluated the prototype on **80 labeled hackathon questions**. We compared a Maker-only RAG baseline with the full guardrail. We also ran a separate condition that planted a false claim in the first draft.
+
+| Measure | Result |
+| --- | --- |
+| Replies graded incorrect | 23 of 80 with the baseline, 1 of 80 with the guardrail |
+| Planted false details caught | 72 of 76 in the injected-draft condition |
+| Correct answers wrongly blocked | 0 of 35 answerable questions in this run |
+| Median answer time | 5.0 s for the baseline, 8.1 s with the guardrail |
+
+These are results from a prototype benchmark with fictional data. The team also hand-checked a sample of grades. See the [evaluation write-up](docs/EVAL_RESULTS.md) for the method, breakdown, and grading caveats.
 
 ## Architecture
 
@@ -116,7 +120,7 @@ list to try when the first model is overloaded or out of its daily free quota.
 ```bash
 cd backend
 python -m venv .venv
-.venv\Scripts\activate          # macOS/Linux: source .venv/bin/activate
+source .venv/bin/activate       # Windows PowerShell: .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 python scripts/seed.py          # loads the facts into SQLite, builds the Chroma index
 uvicorn app.main:app --port 8000
@@ -126,7 +130,7 @@ uvicorn app.main:app --port 8000
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
@@ -326,4 +330,4 @@ tiers.
 - The guardrail adds about 3 seconds to a median answer. The free Gemini tier has low daily quotas
   and frequent overloads, which is what the cache and the warmup script are for.
 - Sign-in protects the ops screens only; the API itself has no authentication. This is a
-  prototype, not a deployment.
+  prototype intended for a local demo.
